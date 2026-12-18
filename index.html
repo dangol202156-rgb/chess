@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Шахматы / Chess</title>
+  <style>
+    :root {
+      --bg-color: #1e1e24;
+      --panel-color: #2b2b36;
+      --accent: #4caf50;
+      --text: #f0f0f0;
+      --light-sq: #ebecd0;
+      --dark-sq: #779556;
+    }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background-color: var(--bg-color);
+      color: var(--text);
+      margin: 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .container { display: flex; gap: 25px; flex-wrap: wrap; justify-content: center; padding: 20px; }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(8, 65px);
+      grid-template-rows: repeat(8, 65px);
+      border: 5px solid #3c3c47;
+      border-radius: 4px;
+      user-select: none;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .square {
+      width: 65px; height: 65px; display: flex; justify-content: center; align-items: center;
+      font-size: 46px; cursor: pointer; position: relative;
+    }
+    .light { background-color: var(--light-sq); }
+    .dark { background-color: var(--dark-sq); }
+    .selected { background-color: #f6f669 !important; }
+    .last-move { background-color: rgba(246, 246, 105, 0.6) !important; }
+    .hint::after {
+      content: ''; width: 18px; height: 18px; background-color: rgba(0, 0, 0, 0.25);
+      border-radius: 50%; position: absolute;
+    }
+    .piece-w { color: #ffffff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+    .piece-b { color: #1a1a1a; text-shadow: 0 0 2px #fff; }
+    .controls {
+      background-color: var(--panel-color); padding: 18px; border-radius: 8px; width: 350px;
+      display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .header-row {
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid #444; padding-bottom: 8px;
+    }
+    h2 { margin: 0; font-size: 22px; }
+    .lang-btn {
+      background: #444452; padding: 5px 10px; font-size: 13px; flex: 0; border-radius: 4px;
+    }
+    .mode-switch, .action-buttons { display: flex; gap: 8px; }
+    button {
+      background-color: #3c3c47; color: white; border: none; padding: 9px; border-radius: 5px;
+      cursor: pointer; font-weight: bold; transition: 0.2s; flex: 1; font-size: 13px;
+    }
+    button:hover { background-color: #4f4f5e; }
+    button.active { background-color: var(--accent); }
+    .btn-reset { background-color: #d32f2f; }
+    .btn-reset:hover { background-color: #b71c1c; }
+    .bot-list { display: flex; flex-direction: column; gap: 6px; max-height: 330px; overflow-y: auto; }
+    .bot-card {
+      background: #353542; padding: 7px 10px; border-radius: 6px; cursor: pointer;
+      border: 2px solid transparent; display: flex; align-items: center; gap: 10px; transition: 0.2s;
+    }
+    .bot-card:hover { background: #3f3f4e; }
+    .bot-card.selected-bot { border-color: var(--accent); background: #2e3d32; }
+    .bot-avatar { font-size: 24px; }
+    .bot-info { display: flex; flex-direction: column; }
+    .bot-name { font-weight: bold; font-size: 14px; }
+    .bot-elo { font-size: 11px; color: #aaa; }
+    .slider-container { background: #353542; padding: 14px; border-radius: 6px; }
+    input[type="range"] { width: 100%; margin: 10px 0; accent-color: var(--accent); }
+    .elo-desc { font-size: 12px; color: #aaa; }
+    .chat-box {
+      background: #1a1a20; padding: 10px 12px; border-radius: 6px; min-height: 46px;
+      font-style: italic; font-size: 13px; border-left: 3px solid var(--accent); display: flex; align-items: center;
+    }
+    .status {
+      font-weight: bold; text-align: center; padding: 8px; background: #1a1a20;
+      border-radius: 5px; color: #ffeb3b; font-size: 14px;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div><div id="board" class="board"></div></div>
+  <div class="controls">
+    <div class="header-row">
+      <h2 id="ui-title">Шахматы</h2>
+      <button class="lang-btn" id="btn-lang" onclick="toggleLang()">🌐 EN</button>
+    </div>
+
+    <div class="mode-switch">
+      <button id="btn-color-w" class="active" onclick="setPlayerColor('w')">♔ Белые</button>
+      <button id="btn-color-b" onclick="setPlayerColor('b')">♚ Чёрные</button>
+    </div>
+
+    <div class="mode-switch">
+      <button id="btn-bots" class="active" onclick="setMode('bots')">Боты</button>
+      <button id="btn-custom" onclick="setMode('custom')">Свой Эло</button>
+    </div>
+
+    <div id="bots-panel" class="bot-list">
+      <div class="bot-card" onclick="selectBot('capablanca', this)">
+        <div class="bot-avatar">🎩</div>
+        <div class="bot-info"><span class="bot-name" id="name-capablanca">Капабланка</span><span class="bot-elo" id="desc-capablanca">2500 Эло • Шахматный автомат</span></div>
+      </div>
+      <div class="bot-card" onclick="selectBot('levy', this)">
+        <div class="bot-avatar">👓</div>
+        <div class="bot-info"><span class="bot-name" id="name-levy">Леви Розман</span><span class="bot-elo" id="desc-levy">2600 Эло • Жертвует ЛАДЬЮ!</span></div>
+      </div>
+      <div class="bot-card selected-bot" onclick="selectBot('magnus', this)">
+        <div class="bot-avatar">👑</div>
+        <div class="bot-info"><span class="bot-name" id="name-magnus">Магнус Карлсен</span><span class="bot-elo" id="desc-magnus">2780 Эло • Король эндшпиля</span></div>
+      </div>
+      <div class="bot-card" onclick="selectBot('witty', this)">
+        <div class="bot-avatar">👽</div>
+        <div class="bot-info"><span class="bot-name" id="name-witty">Witty Alien</span><span class="bot-elo" id="desc-witty">3000 Эло • Гамбит Альена и безумие</span></div>
+      </div>
+      <div class="bot-card" onclick="selectBot('fischer', this)">
+        <div class="bot-avatar">🔥</div>
+        <div class="bot-info"><span class="bot-name" id="name-fischer">Бобби Фишер</span><span class="bot-elo" id="desc-fischer">4000 Эло • Абсолютное совершенство</span></div>
+      </div>
+      <div class="bot-card" onclick="selectBot('tal', this)">
+        <div class="bot-avatar">🪄</div>
+        <div class="bot-info"><span class="bot-name" id="name-tal">Михаил Таль</span><span class="bot-elo" id="desc-tal">5555 Эло • Рижский волшебник</span></div>
+      </div>
+    </div>
+
+    <div id="custom-panel" class="slider-container hidden">
+      <label for="elo-slider"><span id="ui-elo-label">Сила компьютера:</span> <strong id="elo-val">1500</strong> <span id="ui-elo-unit">Эло</span></label>
+      <input type="range" id="elo-slider" min="100" max="10000" step="50" value="1500" oninput="updateCustomElo(this.value)">
+      <div class="elo-desc" id="elo-desc">Уровень любителя</div>
+    </div>
+
+    <div class="chat-box" id="bot-chat">«Сыграем? Посмотрим, как ты держишь позицию». — Магнус Карлсен</div>
+    <div class="status" id="status">Ваш ход</div>
+
+    <div class="action-buttons">
+      <button onclick="resetGame()" class="btn-reset" id="btn-reset">Новая игра</button>
+      <button onclick="undoMove()" id="btn-undo">Отменить ход</button>
+    </div>
+  </div>
+</div>
+<script>
+class SimpleChess {
+  constructor() { this.reset(); }
+  reset() {
+    this.board = [
+      ['r','n','b','q','k','b','n','r'],
+      ['p','p','p','p','p','p','p','p'],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      [null,null,null,null,null,null,null,null],
+      ['P','P','P','P','P','P','P','P'],
+      ['R','N','B','Q','K','B','N','R']
+    ];
+    this.turn = 'w';
+    this.history = [];
+    this.castling = { K: true, Q: true, k: true, q: true };
+  }
+  isWhite(p) { return p && p === p.toUpperCase(); }
+  colorOf(p) { return !p ? null : (this.isWhite(p) ? 'w' : 'b'); }
+  cloneState() {
+    return { board: this.board.map(r => r.slice()), turn: this.turn, castling: Object.assign({}, this.castling) };
+  }
+  restoreState(s) {
+    this.board = s.board.map(r => r.slice());
+    this.turn = s.turn;
+    this.castling = Object.assign({}, s.castling);
+  }
+  inBounds(r, c) { return r >= 0 && r < 8 && c >= 0 && c < 8; }
+  pseudoMoves(color) {
+    const moves = [];
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const p = this.board[r][c];
+        if (!p || this.colorOf(p) !== color) continue;
+        const t = p.toLowerCase();
+        const dir = color === 'w' ? -1 : 1;
+        if (t === 'p') {
+          if (this.inBounds(r + dir, c) && !this.board[r + dir][c]) {
+            moves.push({ fr: r, fc: c, tr: r + dir, tc: c });
+            const startRow = color === 'w' ? 6 : 1;
+            if (r === startRow && !this.board[r + 2 * dir][c]) moves.push({ fr: r, fc: c, tr: r + 2 * dir, tc: c });
+          }
+          for (let dc of [-1, 1]) {
+            if (this.inBounds(r + dir, c + dc)) {
+              const target = this.board[r + dir][c + dc];
+              if (target && this.colorOf(target) !== color) moves.push({ fr: r, fc: c, tr: r + dir, tc: c + dc });
+            }
+          }
+        } else if (t === 'n') {
+          const jumps = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+          for (let j of jumps) {
+            const nr = r + j[0], nc = c + j[1];
+            if (this.inBounds(nr, nc) && this.colorOf(this.board[nr][nc]) !== color) moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+          }
+        } else if (t === 'k') {
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (!dr && !dc) continue;
+              const nr = r + dr, nc = c + dc;
+              if (this.inBounds(nr, nc) && this.colorOf(this.board[nr][nc]) !== color) moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+            }
+          }
+          if (color === 'w' && r === 7 && c === 4) {
+            if (this.castling.K && !this.board[7][5] && !this.board[7][6]) moves.push({ fr: 7, fc: 4, tr: 7, tc: 6, castle: 'K' });
+            if (this.castling.Q && !this.board[7][3] && !this.board[7][2] && !this.board[7][1]) moves.push({ fr: 7, fc: 4, tr: 7, tc: 2, castle: 'Q' });
+          } else if (color === 'b' && r === 0 && c === 4) {
+            if (this.castling.k && !this.board[0][5] && !this.board[0][6]) moves.push({ fr: 0, fc: 4, tr: 0, tc: 6, castle: 'k' });
+            if (this.castling.q && !this.board[0][3] && !this.board[0][2] && !this.board[0][1]) moves.push({ fr: 0, fc: 4, tr: 0, tc: 2, castle: 'q' });
+          }
+        } else {
+          const dirs = [];
+          if (t === 'r' || t === 'q') dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+          if (t === 'b' || t === 'q') dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+          for (let d of dirs) {
+            let nr = r + d[0], nc = c + d[1];
+            while (this.inBounds(nr, nc)) {
+              const target = this.board[nr][nc];
+              if (!target) moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+              else {
+                if (this.colorOf(target) !== color) moves.push({ fr: r, fc: c, tr: nr, tc: nc });
+                break;
+              }
+              nr += d[0]; nc += d[1];
+            }
+          }
+        }
+      }
+    }
+    return moves;
+  }
+  isKingAttacked(color) {
+    let kr = -1, kc = -1;
+    const kChar = color === 'w' ? 'K' : 'k';
+    for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (this.board[r][c] === kChar) { kr = r; kc = c; }
+    const opp = color === 'w' ? 'b' : 'w';
+    return this.pseudoMoves(opp).some(m => m.tr === kr && m.tc === kc);
+  }
+  applyRaw(m) {
+    const p = this.board[m.fr][m.fc];
+    this.board[m.tr][m.tc] = p;
+    this.board[m.fr][m.fc] = null;
+    if (p === 'P' && m.tr === 0) this.board[m.tr][m.tc] = 'Q';
+    if (p === 'p' && m.tr === 7) this.board[m.tr][m.tc] = 'q';
+    if (m.castle === 'K') { this.board[7][5] = 'R'; this.board[7][7] = null; }
+    if (m.castle === 'Q') { this.board[7][3] = 'R'; this.board[7][0] = null; }
+    if (m.castle === 'k') { this.board[0][5] = 'r'; this.board[0][7] = null; }
+    if (m.castle === 'q') { this.board[0][3] = 'r'; this.board[0][0] = null; }
+    if (p === 'K') { this.castling.K = false; this.castling.Q = false; }
+    if (p === 'k') { this.castling.k = false; this.castling.q = false; }
+    this.turn = this.turn === 'w' ? 'b' : 'w';
+  }
+  legalMoves() {
+    const color = this.turn;
+    const valid = [];
+    for (let m of this.pseudoMoves(color)) {
+      if (m.castle && this.isKingAttacked(color)) continue;
+      const snap = this.cloneState();
+      this.applyRaw(m);
+      if (!this.isKingAttacked(color)) valid.push(m);
+      this.restoreState(snap);
+    }
+    return valid;
+  }
+  makeMove(m) { this.history.push({ state: this.cloneState(), move: m }); this.applyRaw(m); }
+  undo() { if (this.history.length > 0) this.restoreState(this.history.pop().state); }
+}
+
+const game = new SimpleChess();
+const boardEl = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const chatEl = document.getElementById('bot-chat');
+
+let selectedSq = null;
+let mode = 'bots';
+let playerColor = 'w';
+let lang = 'ru';
+let currentElo = 2780;
+let currentBotKey = 'magnus';
+let isThinking = false;
+
+const pieceSymbols = { p: '♟', r: '♜', n: '♞', b: '♝', q: '♛', k: '♚', P: '♙', R: '♖', N: '♘', B: '♗', Q: '♕', K: '♔' };
+
+const i18n = {
+  ru: {
+    title: 'Шахматы', langBtn: '🌐 EN', white: '♔ Белые', black: '♚ Чёрные',
+    bots: 'Боты', custom: 'Свой Эло', eloLabel: 'Сила компьютера:', eloUnit: 'Эло',
+    reset: 'Новая игра', undo: 'Отменить ход', thinking: 'Соперник думает...',
+    yourTurn: 'Ваш ход', oppTurn: 'Ход соперника...', check: 'ШАХ! Ваш ход',
+    win: 'МАТ! Вы победили!', lose: 'МАТ! Вы проиграли.', draw: 'ПАТ! Ничья.',
+    customChat: 'Движок играет на уровне ',
+    ranks: ['Новичок', 'Любитель', 'Клубный игрок', 'Мастер', 'Гроссмейстер', 'Суперкомпьютер', 'Божественный ИИ (10 000 Эло)']
+  },
+  en: {
+    title: 'Chess', langBtn: '🌐 RU', white: '♔ White', black: '♚ Black',
+    bots: 'Bots', custom: 'Custom Elo', eloLabel: 'Engine strength:', eloUnit: 'Elo',
+    reset: 'New Game', undo: 'Undo Move', thinking: 'Opponent is thinking...',
+    yourTurn: 'Your turn', oppTurn: 'Opponent turn...', check: 'CHECK! Your turn',
+    win: 'CHECKMATE! You win!', lose: 'CHECKMATE! You lose.', draw: 'STALEMATE! Draw.',
+    customChat: 'Engine playing at ',
+    ranks: ['Beginner', 'Amateur', 'Club Player', 'Master', 'Grandmaster', 'Supercomputer', 'Godlike AI (10,000 Elo)']
+  }
+};
+
+const bots = {
+  capablanca: {
+    elo: 2500,
+    ru: { name: 'Капабланка', desc: '2500 Эло • Шахматный автомат', quotes: ['«Изучайте эндшпиль прежде всего остального».', '«Простой и чистый позиционный ход».'] },
+    en: { name: 'Capablanca', desc: '2500 Elo • The Chess Machine', quotes: ['"You must study the endgame before everything else."', '"A simple and clean positional move."'] }
+  },
+  levy: {
+    elo: 2600,
+    ru: { name: 'Леви Розман', desc: '2600 Эло • Жертвует ЛАДЬЮ!', quotes: ['«ОН ПОЖЕРТВОВАЛ ЛАДЬЮЮЮ!! (Ну, почти)»', '«Оцениваю твой ход на 600 Эло, чат!»'] },
+    en: { name: 'Levy Rozman', desc: '2600 Elo • Sacrifices THE ROOK!', quotes: ['"HE SACRIFICED THE ROOOOK!! (Well, almost)"', '"I rate that move 600 Elo, chat!"'] }
+  },
+  magnus: {
+    elo: 2780,
+    ru: { name: 'Магнус Карлсен', desc: '2780 Эло • Король эндшпиля', quotes: ['«Я просто буду давить, пока ты не ошибешься».', '«В эндшпиле у тебя нет шансов».'] },
+    en: { name: 'Magnus Carlsen', desc: '2780 Elo • Endgame King', quotes: ['"I will just keep pressing until you blunder."', '"You have no chance in the endgame."'] }
+  },
+  witty: {
+    elo: 3000,
+    ru: { name: 'Witty Alien', desc: '3000 Эло • Гамбит Альена и безумие', quotes: ['«Время для Гамбита Альена! Жертвуем коня на f7!»', '«Эта позиция просто с ума сойти, вы это видите?!»'] },
+    en: { name: 'Witty Alien', desc: '3000 Elo • Alien Gambit & Madness', quotes: ['"Time for the Alien Gambit! Sacrificing the knight on f7!"', '"This position is insane chat, do you see this?!"'] }
+  },
+  fischer: {
+    elo: 4000,
+    ru: { name: 'Бобби Фишер', desc: '4000 Эло • Абсолютное совершенство', quotes: ['«Я не верю в психологию. Я верю в сильные ходы».', '«Шахматы — это война на доске».'] },
+    en: { name: 'Bobby Fischer', desc: '4000 Elo • Absolute Perfection', quotes: ['"I don’t believe in psychology. I believe in good moves."', '"Chess is war over the board."'] }
+  },
+  tal: {
+    elo: 5555,
+    ru: { name: 'Михаил Таль', desc: '5555 Эло • Рижский волшебник', quotes: ['«Нужно затащить соперника в тёмный дремучий лес, где 2+2=5!»', '«Есть два типа жертв: корректные и мои!»'] },
+    en: { name: 'Mikhail Tal', desc: '5555 Elo • Magician from Riga', quotes: ['"You must take your opponent into a deep dark forest where 2+2=5!"', '"There are two types of sacrifices: correct ones and mine!"'] }
+  }
+};
+
+const pieceValues = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+
+function evaluateBoard() {
+  let score = 0;
+  const aiColor = playerColor === 'w' ? 'b' : 'w';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = game.board[r][c];
+      if (!p) continue;
+      const t = p.toLowerCase();
+      const isW = game.isWhite(p);
+      const centerDist = Math.abs(3.5 - r) + Math.abs(3.5 - c);
+      let val = pieceValues[t] + (t !== 'k' ? Math.round((7 - centerDist) * 5) : 0);
+
+      // Продвижение пешек и активность в атаке на высоких Эло (до 10000)
+      if (t === 'p') val += (isW ? (6 - r) : (r - 1)) * 8;
+      if (mode === 'bots' && currentBotKey === 'levy' && t === 'r' && game.colorOf(p) === aiColor) val -= 40;
+      if (mode === 'bots' && currentBotKey === 'witty' && t === 'n' && game.colorOf(p) === aiColor) val += 35;
+      // Михаил Таль агрессивно двигает фигуры на половину соперника и любит атаку ферзем и конями
+      if (mode === 'bots' && currentBotKey === 'tal' && game.colorOf(p) === aiColor) {
+        const forward = isW ? (7 - r) : r;
+        val += forward * 12;
+        if (t === 'q' || t === 'n' || t === 'b') val += 25;
+      }
+      score += isW ? val : -val;
+    }
+  }
+  return score;
+}
+function minimax(depth, alpha, beta, isMaxWhite) {
+  const moves = game.legalMoves();
+  if (depth === 0 || moves.length === 0) {
+    if (moves.length === 0) {
+      if (game.isKingAttacked(game.turn)) return game.turn === 'w' ? (-99999 - depth * 100) : (99999 + depth * 100);
+      return 0;
+    }
+    return evaluateBoard();
+  }
+  // Сортировка взятий и превращений для максимальной скорости альфа-бета отсечения
+  moves.sort((a, b) => {
+    const scoreA = (game.board[a.tr][a.tc] ? 10 : 0) + (a.tr === 0 || a.tr === 7 ? 5 : 0);
+    const scoreB = (game.board[b.tr][b.tc] ? 10 : 0) + (b.tr === 0 || b.tr === 7 ? 5 : 0);
+    return scoreB - scoreA;
+  });
+
+  if (isMaxWhite) {
+    let best = -Infinity;
+    for (let m of moves) {
+      game.makeMove(m);
+      best = Math.max(best, minimax(depth - 1, alpha, beta, false));
+      game.undo();
+      alpha = Math.max(alpha, best);
+      if (beta <= alpha) break;
+    }
+    return best;
+  } else {
+    let best = Infinity;
+    for (let m of moves) {
+      game.makeMove(m);
+      best = Math.min(best, minimax(depth - 1, alpha, beta, true));
+      game.undo();
+      beta = Math.min(beta, best);
+      if (beta <= alpha) break;
+    }
+    return best;
+  }
+}
+
+function makeAIMove() {
+  const aiColor = playerColor === 'w' ? 'b' : 'w';
+  if (game.turn !== aiColor) return;
+  const moves = game.legalMoves();
+  if (moves.length === 0) return;
+
+  isThinking = true;
+  statusEl.innerText = i18n[lang].thinking;
+
+  setTimeout(() => {
+    let bestMove = moves[0];
+    // Глубина просчета: от 1 до 4 полуходов (на 5000-10000 Эло максимальная точность)
+    let depth = currentElo < 900 ? 1 : currentElo < 2200 ? 2 : currentElo < 5000 ? 3 : 4;
+    let blunder = currentElo < 400 ? 0.75 : currentElo < 800 ? 0.45 : currentElo < 1300 ? 0.2 : 0;
+    let noise = currentElo < 400 ? 400 : currentElo < 800 ? 250 : currentElo < 1500 ? 100 : currentElo < 2500 ? 20 : 0;
+
+    if (Math.random() < blunder) {
+      bestMove = moves[Math.floor(Math.random() * moves.length)];
+    } else {
+      const aiPlaysWhite = (aiColor === 'w');
+      let bestVal = aiPlaysWhite ? -Infinity : Infinity;
+      moves.sort(() => Math.random() - 0.5);
+
+      for (let m of moves) {
+        game.makeMove(m);
+        let val = minimax(depth - 1, -Infinity, Infinity, !aiPlaysWhite);
+        game.undo();
+        if (noise > 0) val += (Math.random() * noise * 2 - noise);
+
+        if (aiPlaysWhite ? (val > bestVal) : (val < bestVal)) {
+          bestVal = val;
+          bestMove = m;
+        }
+      }
+    }
+
+    game.makeMove(bestMove);
+    isThinking = false;
+    updateChat();
+    renderBoard();
+    updateStatus();
+  }, 100);
+}
+
+function renderBoard() {
+  boardEl.innerHTML = '';
+  const allLegal = game.legalMoves();
+  const hints = selectedSq ? allLegal.filter(m => m.fr === selectedSq.r && m.fc === selectedSq.c) : [];
+  const last = game.history.length > 0 ? game.history[game.history.length - 1].move : null;
+
+  for (let viewR = 0; viewR < 8; viewR++) {
+    for (let viewC = 0; viewC < 8; viewC++) {
+      const r = playerColor === 'w' ? viewR : 7 - viewR;
+      const c = playerColor === 'w' ? viewC : 7 - viewC;
+
+      const sq = document.createElement('div');
+      sq.classList.add('square', (r + c) % 2 === 0 ? 'light' : 'dark');
+      if (selectedSq && selectedSq.r === r && selectedSq.c === c) sq.classList.add('selected');
+      if (last && ((last.fr === r && last.fc === c) || (last.tr === r && last.tc === c))) sq.classList.add('last-move');
+      if (hints.some(h => h.tr === r && h.tc === c)) sq.classList.add('hint');
+
+      const p = game.board[r][c];
+      if (p) {
+        const span = document.createElement('span');
+        span.innerText = pieceSymbols[p];
+        span.classList.add(game.isWhite(p) ? 'piece-w' : 'piece-b');
+        sq.appendChild(span);
+      }
+      sq.onclick = () => onSquareClick(r, c);
+      boardEl.appendChild(sq);
+    }
+  }
+}
+
+function onSquareClick(r, c) {
+  if (isThinking || game.turn !== playerColor) return;
+  const allLegal = game.legalMoves();
+  if (allLegal.length === 0) return;
+
+  if (selectedSq) {
+    const move = allLegal.find(m => m.fr === selectedSq.r && m.fc === selectedSq.c && m.tr === r && m.tc === c);
+    if (move) {
+      game.makeMove(move);
+      selectedSq = null;
+      renderBoard();
+      updateStatus();
+      if (game.legalMoves().length > 0) makeAIMove();
+      return;
+    }
+  }
+  const p = game.board[r][c];
+  selectedSq = (p && game.colorOf(p) === playerColor && (!selectedSq || selectedSq.r !== r || selectedSq.c !== c)) ? { r, c } : null;
+  renderBoard();
+}
+
+function updateStatus() {
+  const t = i18n[lang];
+  const moves = game.legalMoves();
+  if (moves.length === 0) {
+    statusEl.innerText = game.isKingAttacked(game.turn) ? (game.turn === playerColor ? t.lose : t.win) : t.draw;
+  } else if (game.isKingAttacked(game.turn) && game.turn === playerColor) {
+    statusEl.innerText = t.check;
+  } else {
+    statusEl.innerText = game.turn === playerColor ? t.yourTurn : t.oppTurn;
+  }
+}
+
+function updateChat() {
+  if (mode === 'bots') {
+    const bot = bots[currentBotKey][lang];
+    chatEl.innerText = `${bot.quotes[Math.floor(Math.random() * bot.quotes.length)]} — ${bot.name}`;
+  } else {
+    chatEl.innerText = `${i18n[lang].customChat}${currentElo} ${i18n[lang].eloUnit}.`;
+  }
+}
+
+function toggleLang() {
+  lang = lang === 'ru' ? 'en' : 'ru';
+  const t = i18n[lang];
+  document.getElementById('ui-title').innerText = t.title;
+  document.getElementById('btn-lang').innerText = t.langBtn;
+  document.getElementById('btn-color-w').innerText = t.white;
+  document.getElementById('btn-color-b').innerText = t.black;
+  document.getElementById('btn-bots').innerText = t.bots;
+  document.getElementById('btn-custom').innerText = t.custom;
+  document.getElementById('ui-elo-label').innerText = t.eloLabel;
+  document.getElementById('ui-elo-unit').innerText = t.eloUnit;
+  document.getElementById('btn-reset').innerText = t.reset;
+  document.getElementById('btn-undo').innerText = t.undo;
+
+  for (let key in bots) {
+    document.getElementById('name-' + key).innerText = bots[key][lang].name;
+    document.getElementById('desc-' + key).innerText = bots[key][lang].desc;
+  }
+  updateCustomElo(document.getElementById('elo-slider').value);
+  updateChat();
+  updateStatus();
+}
+
+function setPlayerColor(color) {
+  if (isThinking) return;
+  playerColor = color;
+  document.getElementById('btn-color-w').classList.toggle('active', color === 'w');
+  document.getElementById('btn-color-b').classList.toggle('active', color === 'b');
+  resetGame();
+}
+
+function setMode(newMode) {
+  mode = newMode;
+  document.getElementById('btn-bots').classList.toggle('active', mode === 'bots');
+  document.getElementById('btn-custom').classList.toggle('active', mode === 'custom');
+  document.getElementById('bots-panel').classList.toggle('hidden', mode !== 'bots');
+  document.getElementById('custom-panel').classList.toggle('hidden', mode !== 'custom');
+  currentElo = mode === 'bots' ? bots[currentBotKey].elo : parseInt(document.getElementById('elo-slider').value);
+  updateChat();
+}
+
+function selectBot(key, el) {
+  currentBotKey = key;
+  currentElo = bots[key].elo;
+  document.querySelectorAll('.bot-card').forEach(c => c.classList.remove('selected-bot'));
+  el.classList.add('selected-bot');
+  updateChat();
+}
+
+function updateCustomElo(val) {
+  currentElo = parseInt(val);
+  document.getElementById('elo-val').innerText = val;
+  const r = i18n[lang].ranks;
+  document.getElementById('elo-desc').innerText =
+    val < 500 ? r[0] :
+    val < 1200 ? r[1] :
+    val < 1800 ? r[2] :
+    val < 2400 ? r[3] :
+    val < 3500 ? r[4] :
+    val < 7000 ? r[5] : r[6];
+  if (mode === 'custom') updateChat();
+}
+
+function resetGame() {
+  game.reset();
+  selectedSq = null;
+  isThinking = false;
+  renderBoard();
+  updateStatus();
+  updateChat();
+  if (playerColor === 'b') makeAIMove();
+}
+
+function undoMove() {
+  if (isThinking) return;
+  game.undo();
+  if (game.turn !== playerColor) game.undo();
+  selectedSq = null;
+  renderBoard();
+  updateStatus();
+}
+
+renderBoard();
+</script>
+</body>
+</html>
